@@ -1,0 +1,485 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Sistem Semakan Markah Peperiksaan - SMK SELIRIK</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.3.0/papaparse.min.js"></script>
+    <style>
+        /* --- CSS Reset & Base Styles --- */
+        * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+        body {
+            font-family: 'Poppins', 'Helvetica Neue', Arial, sans-serif;
+            background: linear-gradient(135deg, #e3f2fd 0%, #bbdefb 100%); /* Blue soft gradient */
+            color: #333;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            line-height: 1.6;
+            overflow-x: hidden;
+        }
+
+        /* --- Utility Classes --- */
+        .container { width: 90%; max-width: 1000px; margin: 0 auto; flex: 1; padding: 20px 0; }
+        .hidden { display: none !important; }
+        .error { color: #d32f2f; background: #ffcdd2; padding: 10px; border-radius: 5px; margin-bottom: 15px; font-weight: bold; font-size: 0.9em; text-align: center; }
+
+        /* --- Header Styles --- */
+        header { background-color: #fff; box-shadow: 0 4px 10px rgba(0,0,0,0.1); position: sticky; top: 0; z-index: 100; border-bottom: 3px solid #1976d2; }
+        header .container { padding: 10px 0; display: flex; align-items: center; flex-wrap: wrap; }
+        #school-header-img { max-width: 100%; height: auto; object-fit: contain; } /* Dynamic resizing */
+        #school-title-section { text-align: right; flex-grow: 1; padding-left: 15px; }
+        #school-title-section h1 { font-size: 1.6em; color: #1565c0; margin-bottom: 2px; text-transform: uppercase; letter-spacing: 1px; }
+        #school-title-section p { font-size: 0.95em; color: #666; font-weight: 300; }
+
+        @media (max-width: 768px) {
+            header .container { justify-content: center; text-align: center; }
+            #school-header-img { margin-bottom: 10px; max-height: 80px; }
+            #school-title-section { text-align: center; width: 100%; padding-left: 0; }
+            #school-title-section h1 { font-size: 1.3em; }
+        }
+
+        /* --- Portal Section (Login/Search) --- */
+        #portal-section { background: rgba(255, 255, 255, 0.95); padding: 40px; border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,0.08); margin: 30px auto; }
+        #portal-section h2 { text-align: center; color: #1976d2; margin-bottom: 30px; font-weight: 600; font-size: 1.8em; }
+        #portal-form { display: grid; gap: 20px; }
+        .form-group { display: flex; flex-direction: column; }
+        .form-group label { font-size: 0.9em; color: #555; margin-bottom: 8px; font-weight: 500; text-transform: uppercase; }
+        .form-control { padding: 15px; border: 2px solid #ddd; border-radius: 8px; font-size: 1em; transition: all 0.3s; width: 100%; }
+        .form-control:focus { outline: none; border-color: #1976d2; box-shadow: 0 0 8px rgba(25, 118, 210, 0.2); }
+        .form-control::placeholder { color: #aaa; font-style: italic; }
+        #check-btn { background: linear-gradient(135deg, #1976d2 0%, #1565c0 100%); color: #fff; padding: 15px; border: none; border-radius: 8px; font-size: 1.1em; font-weight: 600; cursor: pointer; transition: all 0.3s; text-transform: uppercase; margin-top: 10px; width: 100%; }
+        #check-btn:hover { background: linear-gradient(135deg, #1565c0 0%, #115293 100%); transform: translateY(-2px); }
+        #loading { text-align: center; color: #1976d2; margin-top: 15px; font-weight: bold; }
+
+        @media (max-width: 500px) {
+            #portal-section { padding: 25px; }
+            #portal-section h2 { font-size: 1.5em; margin-bottom: 20px; }
+        }
+
+        /* --- Result Section --- */
+        #result-section { margin-bottom: 40px; }
+        #back-btn-container { text-align: left; margin-bottom: 20px; }
+        #back-btn { background: #555; color: #fff; padding: 10px 20px; text-decoration: none; border-radius: 6px; font-size: 0.9em; transition: 0.3s; }
+        #back-btn:hover { background: #333; }
+
+        /* --- PRINTABLE SLIP FORMATTING --- */
+        #printable-slip {
+            background-color: #fff;
+            padding: 25px;
+            border-radius: 8px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.05);
+            margin: 0 auto;
+            max-width: 800px;
+        }
+
+        /* Slip Header */
+        .slip-header { border-bottom: 2px solid #000; padding-bottom: 10px; margin-bottom: 20px; position: relative; width: 100%; display: block;}
+        #slip-header-img { width: 100%; height: auto; display: block; object-fit: fill;} /* Requirement: Full width */
+
+        /* Student Info Block */
+        .slip-student-info { display: flex; flex-wrap: wrap; margin-bottom: 20px; gap: 15px; }
+        .info-block { flex: 1; min-width: 48%; display: flex; flex-direction: column; padding: 12px; border: 1px solid #e0e0e0; border-radius: 6px; background: #fdfdfd; }
+        @media (max-width: 600px) { .info-block { min-width: 100%; } }
+        .info-label { font-size: 0.85em; color: #666; font-weight: 500; text-transform: uppercase; margin-bottom: 4px; }
+        .info-value { font-size: 1.05em; color: #111; font-weight: 600; text-transform: uppercase; }
+
+        /* Marks Table */
+        .slip-table-title { font-size: 1.1em; color: #333; font-weight: 600; margin-bottom: 10px; }
+        .slip-marks-table { width: 100%; border-collapse: collapse; font-size: 0.95em; border: 1px solid #ddd; border-radius: 6px; overflow: hidden; table-layout: fixed; }
+        .slip-marks-table th, .slip-marks-table td { padding: 12px 8px; text-align: left; border-bottom: 1px solid #ddd; word-wrap: break-word; }
+        .slip-marks-table th { background-color: #f1f8e9; color: #333; font-weight: 600; }
+        .slip-marks-table td { background-color: #fff; color: #444; }
+        .slip-marks-table .col-subj { width: 60%; } .slip-marks-table .col-mark { width: 20%; text-align: center; } .slip-marks-table .col-grade { width: 20%; text-align: center; }
+        .slip-marks-table th.col-mark, .slip-marks-table td.col-mark, .slip-marks-table th.col-grade, .slip-marks-table td.col-grade { text-align: center; }
+        .slip-marks-table td.col-grade { font-weight: bold; }
+        .slip-marks-table tr.odd td { background-color: #fafafa; }
+        .slip-marks-table tr:last-child td { border-bottom: none; }
+
+        /* Summary Block */
+        .slip-summary-title { font-size: 1.1em; color: #333; font-weight: 600; margin-top: 25px; margin-bottom: 10px; }
+        .slip-summary-grid { display: flex; flex-wrap: wrap; gap: 10px; }
+        .summary-item { flex: 1 0 calc(33.33% - 10px); min-width: 150px; display: flex; border: 1px solid #e0e0e0; border-radius: 6px; background: #fdfdfd; padding: 10px;}
+        .summary-label { font-size: 0.8em; color: #666; font-weight: 500; text-transform: uppercase; width: 40%;}
+        .summary-value { font-size: 0.95em; color: #111; font-weight: 600; padding-left: 5px; width: 60%;}
+
+        /* Remarks and Signatures */
+        .slip-remarks { margin-top: 20px; padding: 12px; border: 1px solid #e0e0e0; border-radius: 6px; background: #fafafa; }
+        .slip-remarks p { font-size: 0.9em; font-weight: 500; text-transform: uppercase; color: #555;}
+        .remarks-text { font-size: 0.95em; color: #111; margin-top: 5px; text-transform: uppercase;}
+        .slip-signatures { display: flex; justify-content: space-between; margin-top: 40px; }
+        .signature-block { width: 45%; text-align: center; border-top: 1px solid #000; padding-top: 10px; font-size: 0.85em; font-weight: 500; color: #333;}
+
+        /* Mobile Adjustments for Slip */
+        @media (max-width: 768px) {
+            #printable-slip { padding: 15px; }
+            .slip-student-info { gap: 10px; }
+            .info-label { font-size: 0.8em; }
+            .info-value { font-size: 0.95em; }
+            .slip-marks-table { font-size: 0.85em; }
+            .slip-marks-table th, .slip-marks-table td { padding: 8px 4px; }
+            .slip-summary-grid { gap: 8px; }
+            .summary-item { flex: 1 0 calc(50% - 8px); min-width: 140px;}
+            .slip-signatures { margin-top: 30px; font-size: 0.8em; }
+        }
+
+        /* Action Buttons */
+        #result-actions { text-align: center; margin-top: 30px; margin-bottom: 40px; display: flex; justify-content: center; gap: 15px; }
+        .action-btn { padding: 12px 24px; border: none; border-radius: 6px; cursor: pointer; font-size: 1em; text-transform: uppercase; font-weight: 600; transition: 0.3s; }
+        #print-btn { background-color: #e91e63; color: white; } #print-btn:hover { background-color: #c2185b; }
+        #save-btn { background-color: #2196f3; color: white; } #save-btn:hover { background-color: #1976d2; }
+
+        /* --- Footer Styles --- */
+        footer { background-color: #333; color: #fff; padding: 15px; text-align: center; border-top: 3px solid #1976d2; margin-top: auto; }
+        footer p { font-size: 0.85em; color: #aaa; }
+
+        /* --- PRINT CSS --- */
+        @media print {
+            body * { visibility: hidden; }
+            #printable-slip, #printable-slip * { visibility: visible; }
+            #printable-slip {
+                position: absolute; left: 0; top: 0; width: 100%;
+                margin: 0; padding: 0 !important; box-shadow: none !important; border-radius: 0 !important;
+                background: white; border: none !important;
+            }
+            .slip-header, #slip-header-img { display: block !important; visibility: visible !important; border: none !important;}
+            /* Ensure images load and display */
+            #slip-header-img {-webkit-print-color-adjust: exact; print-color-adjust: exact; border: none !important; margin: 0; padding: 0;}
+            .slip-student-info, .slip-marks-table, .slip-marks-table th, .slip-marks-table td, .slip-summary-grid, .slip-remarks, .slip-signatures { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+            .slip-marks-table th { background-color: #f1f8e9 !important;}
+            @page { margin: 1cm; size: portrait; }
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <div class="container">
+            <img id="school-header-img" src="https://i.ibb.co/670hn3CB/smk-selirik.png" alt="Header SMK Selirik">
+            <div id="school-title-section">
+                <h1>SMK SELIRIK, KAPIT</h1>
+                <p>Sistem Semakan Markah Peperiksaan</p>
+                <p>Tahun 2026</p>
+            </div>
+        </div>
+    </header>
+
+    <div class="container">
+
+        <section id="portal-section">
+            <h2>Peperiksaan Pertengahan 1 (Mac) 2026</h2>
+            <div id="error-message" class="error hidden"></div>
+            <form id="portal-form">
+                <div class="form-group">
+                    <label for="tingkatan-select">Tingkatan</label>
+                    <select id="tingkatan-select" class="form-control" required>
+                        <option value="" disabled selected>Pilih Tingkatan</option>
+                        <option value="T1">Tingkatan 1</option>
+                        <option value="T2">Tingkatan 2</option>
+                        <option value="T3">Tingkatan 3</option>
+                        <option value="T4">Tingkatan 4</option>
+                        <option value="T5">Tingkatan 5</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="ic-input">No Kad Pengenalan (IC)</label>
+                    <input type="text" id="ic-input" class="form-control" placeholder="Contoh: 101112131415" required pattern="[0-9]{12}" title="Sila masukkan 12 digit No Kad Pengenalan">
+                </div>
+                <button type="submit" id="check-btn">Semak Keputusan</button>
+            </form>
+            <div id="loading" class="hidden">Menghubungi pangkalan data...</div>
+        </section>
+
+        <section id="result-section" class="hidden">
+            <div id="back-btn-container"><a href="#" id="back-btn">&larr; Kembali Semakan</a></div>
+
+            <div id="printable-slip">
+                <div class="slip-header">
+                    <img id="slip-header-img" src="https://i.ibb.co/670hn3CB/smk-selirik.png" alt="Header SMK Selirik">
+                </div>
+
+                <div class="slip-student-info">
+                    <div class="info-block">
+                        <span class="info-label">Nama Pelajar</span>
+                        <span id="res-name" class="info-value"></span>
+                    </div>
+                    <div class="info-block">
+                        <span class="info-label">Kelas</span>
+                        <span id="res-class" class="info-value"></span>
+                    </div>
+                    <div class="info-block">
+                        <span class="info-label">No. Kad Pengenalan</span>
+                        <span id="res-ic" class="info-value"></span>
+                    </div>
+                    <div class="info-block">
+                        <span class="info-label">Peperiksaan</span>
+                        <span class="info-value uppercase">PERTENGAHAN 1 (MAC) 2026</span>
+                    </div>
+                </div>
+
+                <div class="slip-table-title">PERINCIAN MARKAH DAN GRED MATA PELAJARAN</div>
+                <table id="marks-table" class="slip-marks-table">
+                    <thead>
+                        <tr>
+                            <th class="col-subj">Subjek</th>
+                            <th class="col-mark">Markah</th>
+                            <th class="col-grade">Gred</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        </tbody>
+                </table>
+
+                <div id="summary-container">
+                    <div class="slip-summary-title">RUMUSAN KESELURUHAN</div>
+                    <div id="summary-grid" class="slip-summary-grid">
+                        </div>
+                    <div class="slip-remarks">
+                        <p>Ulasan Guru Kelas:</p>
+                        <div id="res-remarks" class="remarks-text"></div>
+                    </div>
+                </div>
+
+                <div class="slip-signatures">
+                    <div class="signature-block">(Tandatangan Guru Kelas)</div>
+                    <div class="signature-block">(Tandatangan Pengetua)</div>
+                </div>
+            </div>
+
+            <div id="result-actions">
+                <button id="print-btn" class="action-btn">Cetak Slip</button>
+                <button id="save-btn" class="action-btn hidden">Simpan PDF (Beta)</button>
+            </div>
+        </section>
+
+    </div>
+
+    <footer>
+        <div class="container">
+            <p>&copy; NDJE@Selirik, Kapit 2026</p>
+        </div>
+    </footer>
+
+    <script>
+        // Data sources from prompt (Google Sheets CSV exports)
+        const GS_CSV_URLS = {
+            'T1': 'https://docs.google.com/spreadsheets/d/e/2PACX-1vS9ngcL37KMX8ZDsGKomo7Lv6yowNqFdcWciJuvS1UkUU6aFHI_VKuFDLP1d0fKtMlXTW8APMYD38xZ/pub?gid=1419213935&single=true&output=csv',
+            'T2': 'https://docs.google.com/spreadsheets/d/e/2PACX-1vSD6QwXil_0_gA0OBb2t82FneuCt68Sp7P9-He4zyBPEoaVHkJent8hiCSFPa33F-AEmR9BgeEogpt-/pub?gid=1419213935&single=true&output=csv',
+            'T3': 'https://docs.google.com/spreadsheets/d/e/2PACX-1vQg40cTCNS7MVyZVA3-8sZkbNtVT_Db9abxz6xhv1ccZ5ZksWIy0qyn8y30lqxG9G9YN1TOMBXF7WCY/pub?gid=1419213935&single=true&output=csv',
+            'T4': 'https://docs.google.com/spreadsheets/d/e/2PACX-1vR831uDWcPfxf9zOj-mekolv_DMkdsYRMdVsxoLcKqwL88z-tetvP57ti5wB5M2dYIXYVZf9eX7R6Q8/pub?gid=1615224868&single=true&output=csv',
+            'T5': 'https://docs.google.com/spreadsheets/d/e/2PACX-1vRq9lzeK5sombRvA2WRgEYGygUdZwEfifZHVy4IMZiRD7c-yll60qkA4pXeBBocqJsRV6GpM1uazU_B/pub?gid=1615224868&single=true&output=csv'
+        };
+
+        // UI DOM references
+        const portalSection = document.getElementById('portal-section');
+        const resultSection = document.getElementById('result-section');
+        const portalForm = document.getElementById('portal-form');
+        const tingkatanSelect = document.getElementById('tingkatan-select');
+        const icInput = document.getElementById('ic-input');
+        const checkBtn = document.getElementById('check-btn');
+        const loadingDiv = document.getElementById('loading');
+        const errorDiv = document.getElementById('error-message');
+        const backBtn = document.getElementById('back-btn');
+        const marksTableBody = document.querySelector('#marks-table tbody');
+        const summaryGrid = document.getElementById('summary-grid');
+        const printBtn = document.getElementById('print-btn');
+
+        // Functions
+
+        // Utility to convert column letter to 0-based index
+        function colToIdx(col) {
+            let index = 0;
+            for (let i = 0; i < col.length; i++) {
+                index += (col.charCodeAt(i) - 64) * Math.pow(26, col.length - i - 1);
+            }
+            return index - 1;
+        }
+
+        // Configuration based on Prompt specifications
+        const CONFIG_F45 = {
+            student_info: { ic: 'B', nama: 'C', kelas: 'D' },
+            subjects: [
+                { name: 'BAHASA MELAYU', mk: 'E', gr: 'F' }, { name: 'SEJARAH', mk: 'G', gr: 'H' },
+                { name: 'ENGLISH LANGUAGE', mk: 'I', gr: 'J' }, { name: 'MATEMATIK/MATHEMATICS', mk: 'K', gr: 'L' },
+                { name: 'PENDIDIKAN MORAL', mk: 'M', gr: 'N' }, { name: 'PENDIDIKAN ISLAM', mk: 'O', gr: 'P' },
+                { name: 'SAINS', mk: 'Q', gr: 'R' }, { name: 'PENDIDIKAN SENI VISUAL', mk: 'S', gr: 'T' },
+                { name: 'BAHASA IBAN', mk: 'U', gr: 'V' }, { name: 'REKA CIPTA', mk: 'W', gr: 'X' },
+                { name: 'PENGAJIAN PENIAGAAN', mk: 'Y', gr: 'Z' }, { name: 'PHYSICS', mk: 'AA', gr: 'AB' },
+                { name: 'CHEMISTRY', mk: 'AC', gr: 'AD' }, { name: 'BIOLOGY', mk: 'AE', gr: 'AF' },
+                { name: 'ADDITIONAL MATHEMATICS', mk: 'AG', gr: 'AH' }, { name: 'SAINS KOMPUTER', mk: 'AI', gr: 'AJ' },
+                { name: 'KIMPALAN ARKA & GAS', mk: 'AK', gr: 'AL' },
+                { name: 'PENDIDIKAN JASMANI & PENDIDIKAN KESIHATAN', mk: 'BK', gr: 'BL' },
+            ],
+            summary: [
+                { name: 'Jumlah Markah', col: 'CA' }, { name: 'Purata Markah', col: 'CB' }, { name: 'Gred Purata (GP)', col: 'CC' },
+                { name: 'Purata Nilai Gred (PNG)', col: 'CD' }, { name: 'Analisis', col: 'CG' }, { name: 'Keputusan', col: 'CE' },
+                { name: 'Kedudukan Dalam Kelas', col: 'CF' }, { name: 'Kedudukan Dalam Tingkatan', col: 'CX' },
+            ],
+            remarks: 'CW',
+        };
+
+        const CONFIG_F123 = {
+            student_info: { ic: 'B', nama: 'C', kelas: 'D' },
+            subjects: [
+                { name: 'BAHASA MELAYU', mk: 'E', gr: 'F' }, { name: 'ENGLISH LANGUAGE', mk: 'G', gr: 'H' },
+                { name: 'MATEMATIK', mk: 'I', gr: 'J' }, { name: 'SEJARAH', mk: 'K', gr: 'L' },
+                { name: 'SAINS', mk: 'M', gr: 'N' }, { name: 'GEOGRAFI', mk: 'O', gr: 'P' },
+                { name: 'BAHASA IBAN', mk: 'Q', gr: 'R' }, { name: 'PENDIDIKAN MORAL', mk: 'S', gr: 'T' },
+                { name: 'PENDIDIKAN ISLAM', mk: 'U', gr: 'V' }, { name: 'REKA BENTUK & TEKNOLOGI', mk: 'W', gr: 'X' },
+                { name: 'ASAS SAINS KOMPUTER', mk: 'Y', gr: 'Z' }, { name: 'PENDIDIKAN SENI VISUAL', mk: 'AA', gr: 'AB' },
+                { name: 'PENDIDIKAN JASAMANI & PENDIDIKAN KESIHATAN', mk: 'AO', gr: 'AP' },
+            ],
+            summary: [
+                { name: 'Jumlah Markah', col: 'BC' }, { name: 'Purata Markah', col: 'BD' }, { name: 'Gred Purata (GP)', col: 'BE' },
+                { name: 'Analisis', col: 'BH' }, { name: 'Keputusan', col: 'BK' }, { name: 'Kedudukan Dalam Kelas', col: 'BG' },
+                { name: 'Kedudukan Dalam Tingkatan', col: 'BR' },
+            ],
+            remarks: 'BI',
+        };
+
+        // Process CSV data using Papa Parse
+        function checkResult(tingkatan, ic) {
+            const url = GS_CSV_URLS[tingkatan];
+            if (!url) return;
+
+            // Step 1: Show Loading, Hide Form
+            loadingDiv.classList.remove('hidden');
+            checkBtn.disabled = true;
+            errorDiv.classList.add('hidden');
+
+            // Step 2: Fetch and Parse CSV
+            Papa.parse(url, {
+                download: true,
+                header: false, // The prompt defines data based on specific column letters, not headers.
+                complete: function(results) {
+                    loadingDiv.classList.add('hidden');
+                    checkBtn.disabled = false;
+
+                    const rows = results.data;
+                    if (!rows || rows.length < 2) {
+                        showError('Ralat sistem: Data gagal ditarik atau format data CSV tidak betul.');
+                        return;
+                    }
+
+                    // Step 3: Map student search from specific columns based on prompt
+                    // Requirement: IC (Col B), Name (Col C), Class (Col D)
+                    const icColIdx = colToIdx('B');
+                    
+                    // The prompt requires data ONLY from the "MASTER" sheet, and does not specify a separate master IC check.
+                    // Instead, we directly search for the IC in the MASTER list for that Form.
+                    let studentRow = null;
+
+                    // Start loop after possible header row (assuming first row might be header)
+                    for(let i = 1; i < rows.length; i++) {
+                        const currentRow = rows[i];
+                        if (currentRow[icColIdx] === ic) {
+                            studentRow = currentRow;
+                            break;
+                        }
+                    }
+
+                    if (!studentRow) {
+                        showError('No Kad Pengenalan tidak dijumpai. Sila pastikan anda memilih Tingkatan yang betul.');
+                        return;
+                    }
+
+                    // Step 4: Populate Slip
+                    populateSlip(studentRow, tingkatan);
+                },
+                error: function(err) {
+                    loadingDiv.classList.add('hidden');
+                    checkBtn.disabled = false;
+                    showError('Ralat rangkaian: Tidak dapat menghubungi Google Sheets. Sila cuba lagi sebentar.');
+                    console.error('CSV Parsing Error:', err);
+                }
+            });
+        }
+
+        // Show result section and fill with data
+        function populateSlip(studentData, tingkatan) {
+            // Choose config based on Form
+            const config = (tingkatan === 'T4' || tingkatan === 'T5') ? CONFIG_F45 : CONFIG_F123;
+
+            // Student Info
+            document.getElementById('res-ic').innerText = studentData[colToIdx(config.student_info.ic)];
+            document.getElementById('res-name').innerText = studentData[colToIdx(config.student_info.nama)];
+            document.getElementById('res-class').innerText = studentData[colToIdx(config.student_info.kelas)];
+
+            // Marks Table
+            marksTableBody.innerHTML = '';
+            config.subjects.forEach(subj => {
+                const markVal = studentData[colToIdx(subj.mk)];
+                
+                // Requirement: Don't show 'NULL' marks
+                if (markVal === null || markVal === undefined || markVal.toString().trim().toUpperCase() === 'NULL' || markVal.toString().trim() === '') {
+                    return; // Skip this subject
+                }
+
+                const gradeVal = studentData[colToIdx(subj.gr)] || ''; // Handle missing grades
+
+                const row = document.createElement('tr');
+                row.innerHTML = `
+                    <td class="col-subj uppercase">${subj.name}</td>
+                    <td class="col-mark">${markVal}</td>
+                    <td class="col-grade">${gradeVal}</td>
+                `;
+                marksTableBody.appendChild(row);
+            });
+
+            // Summary Block
+            summaryGrid.innerHTML = '';
+            config.summary.forEach(sumItem => {
+                const val = studentData[colToIdx(sumItem.col)] || '-';
+                const div = document.createElement('div');
+                div.className = 'summary-item';
+                div.innerHTML = `
+                    <span class="summary-label">${sumItem.name}</span>
+                    <span class="summary-value uppercase">: ${val}</span>
+                `;
+                summaryGrid.appendChild(div);
+            });
+
+            // Remarks
+            const remarksVal = studentData[colToIdx(config.remarks)] || '-';
+            document.getElementById('res-remarks').innerText = remarksVal;
+
+            // Show Result, Hide Portal
+            portalSection.classList.add('hidden');
+            resultSection.classList.remove('hidden');
+        }
+
+        function showError(msg) {
+            errorDiv.innerText = msg;
+            errorDiv.classList.remove('hidden');
+        }
+
+        function resetPortal() {
+            icInput.value = '';
+            tingkatanSelect.selectedIndex = 0;
+            portalSection.classList.remove('hidden');
+            resultSection.classList.add('hidden');
+            errorDiv.classList.add('hidden');
+        }
+
+        // Event Listeners
+        portalForm.addEventListener('submit', function(e) {
+            e.preventDefault();
+            const tingkatan = tingkatanSelect.value;
+            const ic = icInput.value.trim();
+            if(ic && tingkatan) {
+                checkResult(tingkatan, ic);
+            }
+        });
+
+        backBtn.addEventListener('click', function(e) {
+            e.preventDefault();
+            resetPortal();
+        });
+
+        printBtn.addEventListener('click', function() {
+            window.print();
+        });
+
+    </script>
+</body>
+</html>
